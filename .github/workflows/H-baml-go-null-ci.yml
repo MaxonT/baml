@@ -1,0 +1,40 @@
+name: Go null-only class regression
+on:
+  push:
+    branches: ["tmp/ci-*"]
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - uses: ./.github/actions/engine-setup-rust
+        with:
+          enable-cross: "false"
+      - uses: ./.github/actions/setup-go
+      - name: Install Go protobuf plugin
+        run: |
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+      - name: Build native library
+        working-directory: engine
+        run: cargo build --package baml_cffi
+      - name: Confirm regression before fix
+        shell: bash
+        working-directory: engine
+        run: |
+          set -o pipefail
+          git show 14981a7cc430c5fdc6f4a05f00fdc845ce8e4e27:engine/generators/languages/go/src/_templates/class.go.j2 > generators/languages/go/src/_templates/class.go.j2
+          set +e
+          cargo test --package generators-go --lib -- test_classes_evaluate --nocapture 2>&1 | tee "$RUNNER_TEMP/before.txt"
+          result=${PIPESTATUS[0]}
+          set -e
+          test "$result" -ne 0
+          grep -F 'running 1 test' "$RUNNER_TEMP/before.txt"
+          grep -E 'valueHolder.*declared and not used' "$RUNNER_TEMP/before.txt"
+          git checkout -- generators/languages/go/src/_templates/class.go.j2
+      - name: Verify fixed generator
+        working-directory: engine
+        run: cargo test --package generators-go --lib -- test_classes_evaluate --nocapture
