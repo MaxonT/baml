@@ -27,6 +27,7 @@ func (c *{{ name }}) Decode(holder *cffi.CFFIValueClass, typeMap baml.TypeMap) {
 	for _, field := range holder.Fields {
 		key := field.Key
 		valueHolder := field.Value
+		_ = valueHolder
 			switch key {
 				{% for field in fields %}
 				case "{{ field.name }}":
